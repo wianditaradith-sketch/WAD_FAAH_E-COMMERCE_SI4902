@@ -15,19 +15,19 @@ class DatabaseSeeder extends Seeder
      * Seed the application's database.
      */
     public function run(): void
-{
-    User::forceCreate([
-        'name'     => 'Admin',
-        'email'    => 'admin@mail.com',
-        'password' => Hash::make('admin123'),
-        'role'     => 'admin',
-    ]);
+    {
+        User::forceCreate([
+            'name' => 'Admin',
+            'email' => 'admin@mail.com',
+            'password' => Hash::make('admin123'),
+            'role' => 'admin',
+        ]);
 
-    User::forceCreate([
-        'name'     => 'User Biasa',
-        'email'    => 'user@mail.com',
-        'password' => Hash::make('user123'),
-        'role'     => 'user',
-    ]);
-}
+        User::forceCreate([
+            'name' => 'User',
+            'email' => 'user@mail.com',
+            'password' => Hash::make('user123'),
+            'role' => 'user',
+        ]);
+    }
 }

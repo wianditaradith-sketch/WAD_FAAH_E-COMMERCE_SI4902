@@ -69,8 +69,9 @@
 
             <textarea name="alamat"
                       id="alamat"
-                      class="form-control"
+                      class="form-control textarea-fixed"
                       rows="4"
+                      style="resize: none;"
                       required>{{ old('alamat', $alamat->alamat ?? '') }}</textarea>
 
             @error('alamat')

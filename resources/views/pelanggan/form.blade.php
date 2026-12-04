@@ -104,6 +104,45 @@
             @enderror
         </div>
 
+        @if (isset($pelanggan) && $pelanggan->user_id === auth()->id())
+            <hr style="border: 0; border-top: 1px solid var(--border-light); margin: 22px 0;">
+            <h4 style="margin-bottom: 6px; font-size: 14px; color: var(--text-main);">Ubah Kata Sandi (Opsional)</h4>
+            <p class="form-hint" style="margin-bottom: 14px;">Kosongkan jika tidak ingin mengubah kata sandi akun Anda.</p>
+
+            <div class="form-group">
+                <label for="current_password">Kata Sandi Saat Ini</label>
+                <input type="password"
+                       id="current_password"
+                       name="current_password"
+                       class="form-control"
+                       placeholder="Wajib diisi jika mengganti kata sandi">
+                @error('current_password')
+                    <small class="error-message" style="color: var(--danger);">{{ $message }}</small>
+                @enderror
+            </div>
+
+            <div class="form-group">
+                <label for="password">Kata Sandi Baru</label>
+                <input type="password"
+                       id="password"
+                       name="password"
+                       class="form-control"
+                       placeholder="Minimal 6 karakter">
+                @error('password')
+                    <small class="error-message" style="color: var(--danger);">{{ $message }}</small>
+                @enderror
+            </div>
+
+            <div class="form-group">
+                <label for="password_confirmation">Konfirmasi Kata Sandi Baru</label>
+                <input type="password"
+                       id="password_confirmation"
+                       name="password_confirmation"
+                       class="form-control"
+                       placeholder="Ulangi kata sandi baru">
+            </div>
+        @endif
+
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">
                 {{ isset($pelanggan) ? 'Simpan Perubahan' : 'Simpan Pelanggan' }}

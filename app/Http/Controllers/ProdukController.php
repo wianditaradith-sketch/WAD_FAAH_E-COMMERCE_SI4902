@@ -9,11 +9,39 @@ use Illuminate\Validation\Rule;
 
 class ProdukController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $produk = Produk::latest()->get();
+        $search = trim((string) $request->query('q', ''));
+        $kategori = trim((string) $request->query('kategori', ''));
 
-        return view('produk.index', compact('produk'));
+        $query = Produk::query();
+
+        if ($search !== '') {
+            $query->where(function ($sub) use ($search) {
+                $sub->where('nama', 'like', "%{$search}%")
+                    ->orWhere('merek', 'like', "%{$search}%")
+                    ->orWhere('sku', 'like', "%{$search}%");
+            });
+        }
+
+        if ($kategori !== '') {
+            $query->where('kategori', $kategori);
+        }
+
+        $produk = $query->latest()->get();
+
+        $daftarKategori = collect(['Fashion', 'Elektronik', 'Makanan', 'Kerajinan', 'Lainnya'])
+            ->merge(Produk::query()->distinct()->pluck('kategori'))
+            ->filter()
+            ->unique()
+            ->values();
+
+        return view('produk.index', compact('produk', 'daftarKategori', 'search', 'kategori'));
+    }
+
+    public function show(Produk $produk)
+    {
+        return view('produk.show', compact('produk'));
     }
 
     public function create()

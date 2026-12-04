@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Pelanggan;
 use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class PelangganController extends Controller
 {
@@ -16,10 +16,8 @@ class PelangganController extends Controller
         if (auth()->user()->role === 'admin') {
             $pelanggan = Pelanggan::orderByDesc('id')->get();
         } else {
-            $pelanggan = Pelanggan::where(
-                'user_id',
-                auth()->id()
-            )->get();
+            $profil = Pelanggan::ensureForUser(auth()->user());
+            $pelanggan = collect([$profil]);
         }
 
         return view('pelanggan.index', compact('pelanggan'));
@@ -110,6 +108,13 @@ class PelangganController extends Controller
             'member' => 'required|in:Gold,Platinum,Silver',
         ];
 
+        $gantiPassword = $pelanggan->user_id === auth()->id() && $request->filled('password');
+
+        if ($gantiPassword) {
+            $rules['current_password'] = ['required', 'current_password'];
+            $rules['password'] = ['required', 'string', 'min:6', 'confirmed'];
+        }
+
         if ($isAdmin) {
             $rules['email'] = [
                 'required',
@@ -122,9 +127,14 @@ class PelangganController extends Controller
             ];
         }
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'current_password.required' => 'Kata sandi saat ini wajib diisi untuk mengubah kata sandi.',
+            'current_password.current_password' => 'Kata sandi saat ini tidak sesuai.',
+            'password.min' => 'Kata sandi baru minimal 6 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+        ]);
 
-        DB::transaction(function () use ($pelanggan, $validated, $isAdmin) {
+        DB::transaction(function () use ($pelanggan, $validated, $isAdmin, $gantiPassword) {
 
             $pelanggan->update([
                 'nama' => $validated['nama'],
@@ -139,17 +149,25 @@ class PelangganController extends Controller
 
                 // Sinkronisasi nama dan email akun login
                 if ($pelanggan->user) {
-                    $pelanggan->user->update([
+                    $userData = [
                         'name' => $validated['nama'],
                         'email' => $validated['email'],
-                    ]);
+                    ];
+                    if ($gantiPassword) {
+                        $userData['password'] = $validated['password'];
+                    }
+                    $pelanggan->user->update($userData);
                 }
             } else {
-                // User boleh mengubah nama profilnya sendiri
+                // User boleh mengubah nama profil dan passwordnya sendiri
                 if ($pelanggan->user) {
-                    $pelanggan->user->update([
+                    $userData = [
                         'name' => $validated['nama'],
-                    ]);
+                    ];
+                    if ($gantiPassword) {
+                        $userData['password'] = $validated['password'];
+                    }
+                    $pelanggan->user->update($userData);
                 }
             }
         });

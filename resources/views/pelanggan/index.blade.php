@@ -21,11 +21,17 @@
             </p>
         </div>
 
-        @if(auth()->user()->role === 'admin')
-            <a href="{{ route('pelanggan.create') }}" class="btn btn-primary">
-                + Tambah Pelanggan
+        <div class="action-buttons">
+            <a href="{{ route('password.edit') }}" class="btn btn-secondary">
+                Ubah Password
             </a>
-        @endif
+
+            @if(auth()->user()->role === 'admin')
+                <a href="{{ route('pelanggan.create') }}" class="btn btn-primary">
+                    + Tambah Pelanggan
+                </a>
+            @endif
+        </div>
     </div>
 
     <div class="table-responsive">

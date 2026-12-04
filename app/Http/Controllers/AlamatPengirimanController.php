@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\AlamatPengiriman;
 use App\Models\Pelanggan;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class AlamatPengirimanController extends Controller
 {
@@ -34,11 +33,7 @@ class AlamatPengirimanController extends Controller
         $pelanggan = Pelanggan::orderBy('nama')->get();
 
         if (! $isAdmin) {
-            abort_unless(
-                Pelanggan::where('email', auth()->user()->email)->exists(),
-                403,
-                'Profil pelanggan belum tersedia.'
-            );
+            Pelanggan::ensureForUser(auth()->user());
         }
 
         return view('alamat.form', compact('pelanggan', 'isAdmin'));
@@ -64,10 +59,7 @@ class AlamatPengirimanController extends Controller
         $validated = $request->validate($rules);
 
         if (! $isAdmin) {
-            $pelanggan = Pelanggan::where(
-                'email',
-                auth()->user()->email
-            )->firstOrFail();
+            $pelanggan = Pelanggan::ensureForUser(auth()->user());
 
             $validated['pelanggan_id'] = $pelanggan->id;
         }

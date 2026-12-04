@@ -93,6 +93,51 @@
             >
         </div>
 
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+            <div class="form-group">
+                <label for="berlaku_mulai">Berlaku Mulai (Tanggal &amp; Waktu)</label>
+                <input
+                    type="datetime-local"
+                    id="berlaku_mulai"
+                    name="berlaku_mulai"
+                    class="form-control"
+                    value="{{ old('berlaku_mulai', isset($voucher) && $voucher->berlaku_mulai ? $voucher->berlaku_mulai->format('Y-m-d\TH:i') : now()->format('Y-m-d\TH:i')) }}"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="berlaku_sampai">Berlaku Sampai (Tanggal &amp; Waktu)</label>
+                <input
+                    type="datetime-local"
+                    id="berlaku_sampai"
+                    name="berlaku_sampai"
+                    class="form-control"
+                    value="{{ old('berlaku_sampai', isset($voucher) && $voucher->berlaku_sampai ? $voucher->berlaku_sampai->format('Y-m-d\TH:i') : now()->addDays(7)->format('Y-m-d\TH:i')) }}"
+                    required
+                >
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="kuota">Batas Kuota Pemakaian</label>
+            <input
+                type="number"
+                id="kuota"
+                name="kuota"
+                class="form-control"
+                placeholder="Contoh: 2 (kosongkan jika tanpa batas)"
+                value="{{ old('kuota', isset($voucher) ? $voucher->kuota : 2) }}"
+                min="1"
+            >
+            <p class="form-hint">
+                Batas maksimal berapa kali voucher ini bisa digunakan (misal: 2 kali). Kosongkan jika tanpa batas kuota.
+                @isset($voucher)
+                    Saat ini sudah terpakai <strong>{{ $voucher->terpakai }}</strong> kali.
+                @endisset
+            </p>
+        </div>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-primary">
                 {{ isset($voucher) ? 'Simpan Perubahan' : 'Simpan Voucher' }}
