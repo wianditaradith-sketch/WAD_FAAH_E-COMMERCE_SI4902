@@ -39,3 +39,6 @@ Route::middleware('auth')->group(function () {
     Route::resource('alamat', AlamatPengirimanController::class)
         ->except(['show']);
 });
+Route::get('/api/ekspedisi', function () {
+    return \App\Models\Ekspedisi::all();
+});
