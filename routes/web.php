@@ -92,3 +92,6 @@ Route::middleware('auth')->group(function () {
     });
 
 });
+Route::get('/api/ekspedisi', function () {
+    return \App\Models\Ekspedisi::all();
+});
