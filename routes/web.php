@@ -83,12 +83,19 @@ Route::middleware('auth')->group(function () {
         Route::patch('/keranjang/{cartItem}', [CartController::class, 'update'])
             ->whereNumber('cartItem')
             ->name('keranjang.update');
-        Route::delete('/keranjang/{cartItem}', [CartController::class, 'destroy'])
-            ->whereNumber('cartItem')
-            ->name('keranjang.destroy');
+        Route::delete('/keranjang/{cartItem}', [CartController::class, 'destroy'])->name('keranjang.destroy');
         Route::post('/keranjang/voucher', [CartController::class, 'applyVoucher'])->name('keranjang.voucher.apply');
         Route::delete('/keranjang/voucher', [CartController::class, 'removeVoucher'])->name('keranjang.voucher.remove');
         Route::post('/keranjang/checkout', [CartController::class, 'checkout'])->name('keranjang.checkout');
     });
 
+});
+// API PRODUK
+Route::get('/api/produk', function () {
+    return \App\Models\Produk::all();
+});
+
+// API EKSPEDISI
+Route::get('/api/ekspedisi', function () {
+    return \App\Models\Ekspedisi::all();
 });
