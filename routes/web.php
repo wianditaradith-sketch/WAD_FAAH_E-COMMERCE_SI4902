@@ -92,3 +92,8 @@ Route::middleware(['auth', 'active', 'role:admin', 'can:manage-users'])
         Route::patch('/users/{user}/toggle-active', [AdminUserController::class, 'toggleActive'])->name('users.toggle-active');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
     });
+
+// Endpoint API untuk praktikum deployment
+Route::get('/api/produk', function () {
+    return \App\Models\Produk::all();
+});
