@@ -90,8 +90,12 @@ Route::middleware('auth')->group(function () {
     });
 
 });
-
-
+// API PRODUK
 Route::get('/api/produk', function () {
     return \App\Models\Produk::all();
+});
+
+// API EKSPEDISI
+Route::get('/api/ekspedisi', function () {
+    return \App\Models\Ekspedisi::all();
 });
