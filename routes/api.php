@@ -8,10 +8,8 @@ use App\Http\Controllers\Api\ProdukApiController;
 use App\Http\Controllers\Api\VoucherApiController;
 use Illuminate\Support\Facades\Route;
 
-// AUTH API
 Route::post('/login', [AuthApiController::class, 'login'])->name('api.login');
 
-// PUBLIC READ-ONLY ENDPOINTS
 Route::get('/produk', [ProdukApiController::class, 'index'])->name('api.produk.index');
 Route::get('/produk/{produk}', [ProdukApiController::class, 'show'])->whereNumber('produk')->name('api.produk.show');
 
@@ -22,17 +20,14 @@ Route::get('/vouchers', [VoucherApiController::class, 'index'])->name('api.vouch
 Route::post('/vouchers/cek', [VoucherApiController::class, 'check'])->name('api.vouchers.check');
 Route::get('/vouchers/{voucher}', [VoucherApiController::class, 'show'])->whereNumber('voucher')->name('api.vouchers.show');
 
-// AUTHENTICATED API (Bearer Token)
 Route::middleware('auth.api')->group(function (): void {
     Route::get('/me', [AuthApiController::class, 'me'])->name('api.me');
     Route::post('/logout', [AuthApiController::class, 'logout'])->name('api.logout');
 
-    // Redeem voucher (memotong kuota pemakaian)
     Route::post('/vouchers/{voucher}/redeem', [VoucherApiController::class, 'redeem'])
         ->whereNumber('voucher')
         ->name('api.vouchers.redeem');
 
-    // Pelanggan & Alamat (user melihat/mengubah milik sendiri; admin semua)
     Route::get('/pelanggan', [PelangganApiController::class, 'index'])->name('api.pelanggan.index');
     Route::get('/pelanggan/{pelanggan}', [PelangganApiController::class, 'show'])->whereNumber('pelanggan')->name('api.pelanggan.show');
     Route::match(['put', 'patch'], '/pelanggan/{pelanggan}', [PelangganApiController::class, 'update'])
@@ -49,7 +44,6 @@ Route::middleware('auth.api')->group(function (): void {
         ->whereNumber('alamat')
         ->name('api.alamat.destroy');
 
-    // ADMIN-ONLY WRITE ENDPOINTS
     Route::middleware('role:admin')->group(function (): void {
         Route::post('/produk', [ProdukApiController::class, 'store'])->name('api.produk.store');
         Route::match(['put', 'patch'], '/produk/{produk}', [ProdukApiController::class, 'update'])

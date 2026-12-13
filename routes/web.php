@@ -17,7 +17,7 @@ Route::redirect('/', '/dashboard');
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
-});
+}); 
 
 // HALAMAN SETELAH LOGIN
 Route::middleware('auth')->group(function () {

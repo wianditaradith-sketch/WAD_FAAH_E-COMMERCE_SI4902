@@ -1,0 +1,640 @@
+﻿
+===== FILE: app/Models/Voucher.php =====
+  1: <?php
+  2: 
+  3: namespace App\Models;
+  4: 
+  5: use Carbon\Carbon;
+  6: use Illuminate\Database\Eloquent\Model;
+  7: 
+  8: class Voucher extends Model
+  9: {
+ 10:     protected $fillable = [
+ 11:         'kode',
+ 12:         'jenis',
+ 13:         'nilai',
+ 14:         'syarat',
+ 15:         'berlaku_mulai',
+ 16:         'berlaku_sampai',
+ 17:         'kuota',
+ 18:         'terpakai',
+ 19:     ];
+ 20: 
+ 21:     protected $attributes = [
+ 22:         'terpakai' => 0,
+ 23:     ];
+ 24: 
+ 25:     protected function casts(): array
+ 26:     {
+ 27:         return [
+ 28:             'nilai' => 'integer',
+ 29:             'syarat' => 'integer',
+ 30:             'berlaku_mulai' => 'datetime',
+ 31:             'berlaku_sampai' => 'datetime',
+ 32:             'kuota' => 'integer',
+ 33:             'terpakai' => 'integer',
+ 34:         ];
+ 35:     }
+ 36: 
+ 37:     public static function normalizeStartDateTime(?string $value): ?Carbon
+ 38:     {
+ 39:         if ($value === null || trim($value) === '') {
+ 40:             return null;
+ 41:         }
+ 42: 
+ 43:         return Carbon::parse($value);
+ 44:     }
+ 45: 
+ 46:     public static function normalizeEndDateTime(?string $value): ?Carbon
+ 47:     {
+ 48:         if ($value === null || trim($value) === '') {
+ 49:             return null;
+ 50:         }
+ 51: 
+ 52:         $trimmed = trim($value);
+ 53: 
+ 54:         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) === 1) {
+ 55:             return Carbon::parse($trimmed)->endOfDay();
+ 56:         }
+ 57: 
+ 58:         return Carbon::parse($trimmed);
+ 59:     }
+ 60: 
+ 61:     public function isValidAt(?Carbon $moment = null): bool
+ 62:     {
+ 63:         $now = $moment ?? now();
+ 64: 
+ 65:         if ($this->berlaku_mulai && $now->lt($this->berlaku_mulai)) {
+ 66:             return false;
+ 67:         }
+ 68: 
+ 69:         if ($this->berlaku_sampai && $now->gt($this->berlaku_sampai)) {
+ 70:             return false;
+ 71:         }
+ 72: 
+ 73:         return true;
+ 74:     }
+ 75: 
+ 76:     public function isValidOnDate(?Carbon $date = null): bool
+ 77:     {
+ 78:         return $this->isValidAt($date);
+ 79:     }
+ 80: 
+ 81:     public function hasRemainingQuota(): bool
+ 82:     {
+ 83:         if ($this->kuota === null) {
+ 84:             return true;
+ 85:         }
+ 86: 
+ 87:         return (int) $this->terpakai < (int) $this->kuota;
+ 88:     }
+ 89: 
+ 90:     public function sisaKuota(): ?int
+ 91:     {
+ 92:         if ($this->kuota === null) {
+ 93:             return null;
+ 94:         }
+ 95: 
+ 96:         return max(0, (int) $this->kuota - (int) $this->terpakai);
+ 97:     }
+ 98: 
+ 99:     public function isAvailable(?Carbon $moment = null): bool
+100:     {
+101:         return $this->isValidAt($moment) && $this->hasRemainingQuota();
+102:     }
+103: 
+104:     public function statusLabel(?Carbon $moment = null): string
+105:     {
+106:         $now = $moment ?? now();
+107: 
+108:         if ($this->berlaku_mulai && $now->lt($this->berlaku_mulai)) {
+109:             return 'Belum Mulai';
+110:         }
+111: 
+112:         if ($this->berlaku_sampai && $now->gt($this->berlaku_sampai)) {
+113:             return 'Kadaluarsa';
+114:         }
+115: 
+116:         if (! $this->hasRemainingQuota()) {
+117:             return 'Kuota Habis';
+118:         }
+119: 
+120:         return 'Aktif';
+121:     }
+122: 
+123:     public function hitungDiskon(int $subtotal): int
+124:     {
+125:         if ($this->jenis === 'Persen (%)') {
+126:             return min($subtotal, (int) floor($subtotal * ($this->nilai / 100)));
+127:         }
+128: 
+129:         return min($subtotal, (int) $this->nilai);
+130:     }
+131: }
+
+===== FILE: app/Http/Controllers/VoucherController.php =====
+  1: <?php
+  2: 
+  3: namespace App\Http\Controllers;
+  4: 
+  5: use App\Models\Voucher;
+  6: use Illuminate\Http\Request;
+  7: 
+  8: class VoucherController extends Controller
+  9: {
+ 10:     public function index()
+ 11:     {
+ 12:         $vouchers = Voucher::orderByDesc('id')->get();
+ 13: 
+ 14:         return view('vouchers.index', compact('vouchers'));
+ 15:     }
+ 16: 
+ 17:     public function create()
+ 18:     {
+ 19:         return view('vouchers.form');
+ 20:     }
+ 21: 
+ 22:     public function store(Request $request)
+ 23:     {
+ 24:         Voucher::create($this->validated($request));
+ 25: 
+ 26:         return redirect()->route('vouchers.index')
+ 27:             ->with('success', 'Voucher berhasil ditambahkan.');
+ 28:     }
+ 29: 
+ 30:     public function edit(Voucher $voucher)
+ 31:     {
+ 32:         return view('vouchers.form', compact('voucher'));
+ 33:     }
+ 34: 
+ 35:     public function update(Request $request, Voucher $voucher)
+ 36:     {
+ 37:         $voucher->update($this->validated($request));
+ 38: 
+ 39:         return redirect()->route('vouchers.index')
+ 40:             ->with('success', 'Voucher berhasil diperbarui.');
+ 41:     }
+ 42: 
+ 43:     public function destroy(Voucher $voucher)
+ 44:     {
+ 45:         $voucher->delete();
+ 46: 
+ 47:         return redirect()->route('vouchers.index')
+ 48:             ->with('success', 'Voucher berhasil dihapus.');
+ 49:     }
+ 50: 
+ 51:     private function validated(Request $request): array
+ 52:     {
+ 53:         $data = $request->validate([
+ 54:             'kode' => 'required|string|max:50',
+ 55:             'jenis' => 'required|in:Persen (%),Nominal (Rp)',
+ 56:             'nilai' => 'required|integer|min:0',
+ 57:             'syarat' => 'required|integer|min:0',
+ 58:             'berlaku_mulai' => 'required|date',
+ 59:             'berlaku_sampai' => 'required|date|after_or_equal:berlaku_mulai',
+ 60:             'kuota' => 'nullable|integer|min:1',
+ 61:         ], [
+ 62:             'berlaku_mulai.required' => 'Waktu mulai berlaku wajib diisi.',
+ 63:             'berlaku_sampai.required' => 'Waktu berakhir berlaku wajib diisi.',
+ 64:             'berlaku_sampai.after_or_equal' => 'Waktu berakhir harus sama dengan atau setelah waktu mulai.',
+ 65:             'kuota.integer' => 'Kuota pemakaian harus berupa angka.',
+ 66:             'kuota.min' => 'Kuota pemakaian minimal 1.',
+ 67:         ]);
+ 68: 
+ 69:         $data['berlaku_mulai'] = Voucher::normalizeStartDateTime($data['berlaku_mulai']);
+ 70:         $data['berlaku_sampai'] = Voucher::normalizeEndDateTime($data['berlaku_sampai']);
+ 71: 
+ 72:         return $data;
+ 73:     }
+ 74: }
+
+===== FILE: resources/views/vouchers/index.blade.php =====
+  1: @extends('layouts.app')
+  2: 
+  3: @section('title', 'Voucher')
+  4: @section('page-title', auth()->user()->role === 'admin' ? 'Manajemen Voucher' : 'Voucher Promo')
+  5: @section('page-subtitle', auth()->user()->role === 'admin' ? 'Kelola promo dan potongan harga Tel-Merce' : 'Lihat kode promo aktif beserta masa berlakunya di Tel-Merce')
+  6: 
+  7: @section('content')
+  8: 
+  9: <div class="card">
+ 10: 
+ 11:     <div class="card-header">
+ 12:         <div>
+ 13:             <h3>Daftar Voucher</h3>
+ 14:             <p>
+ 15:                 {{ auth()->user()->role === 'admin'
+ 16:                     ? 'Data voucher promo beserta masa berlakunya di Tel-Merce.'
+ 17:                     : 'Gunakan kode voucher aktif di halaman Keranjang saat checkout.' }}
+ 18:             </p>
+ 19:         </div>
+ 20: 
+ 21:         @if(auth()->user()->role === 'admin')
+ 22:             <a href="{{ route('vouchers.create') }}" class="btn btn-primary">
+ 23:                 + Tambah Voucher
+ 24:             </a>
+ 25:         @else
+ 26:             <a href="{{ route('keranjang.index') }}" class="btn btn-secondary">
+ 27:                 Buka Keranjang
+ 28:             </a>
+ 29:         @endif
+ 30:     </div>
+ 31: 
+ 32:     <div class="table-responsive">
+ 33:         <table class="table">
+ 34:             <thead>
+ 35:                 <tr>
+ 36:                     <th>Kode Voucher</th>
+ 37:                     <th>Jenis</th>
+ 38:                     <th>Nilai Diskon</th>
+ 39:                     <th>Syarat Minimum</th>
+ 40:                     <th>Masa Berlaku</th>
+ 41:                     <th>Kuota</th>
+ 42:                     <th>Status</th>
+ 43:                     <th style="width: 140px;">Aksi</th>
+ 44:                 </tr>
+ 45:             </thead>
+ 46: 
+ 47:             <tbody>
+ 48:                 @forelse ($vouchers as $v)
+ 49:                     @php
+ 50:                         $status = $v->statusLabel();
+ 51:                         $statusClass = match ($status) {
+ 52:                             'Belum Mulai' => 'status-badge-upcoming',
+ 53:                             'Kadaluarsa' => 'status-badge-expired',
+ 54:                             'Kuota Habis' => 'status-badge-exhausted',
+ 55:                             default => 'status-badge-active',
+ 56:                         };
+ 57:                     @endphp
+ 58:                     <tr>
+ 59:                         <td>
+ 60:                             <span class="code-tag">{{ $v->kode }}</span>
+ 61:                         </td>
+ 62: 
+ 63:                         <td>{{ $v->jenis }}</td>
+ 64: 
+ 65:                         <td>
+ 66:                             {{ $v->jenis == 'Persen (%)'
+ 67:                                 ? $v->nilai . '%'
+ 68:                                 : 'Rp ' . number_format($v->nilai, 0, ',', '.') }}
+ 69:                         </td>
+ 70: 
+ 71:                         <td>
+ 72:                             Rp {{ number_format($v->syarat, 0, ',', '.') }}
+ 73:                         </td>
+ 74: 
+ 75:                         <td>
+ 76:                             @if ($v->berlaku_mulai || $v->berlaku_sampai)
+ 77:                                 {{ $v->berlaku_mulai ? $v->berlaku_mulai->format('d M Y, H:i') : '-' }}
+ 78:                                 <br>
+ 79:                                 <small style="color: var(--text-muted);">
+ 80:                                     s/d {{ $v->berlaku_sampai ? $v->berlaku_sampai->format('d M Y, H:i') : '-' }}
+ 81:                                 </small>
+ 82:                             @else
+ 83:                                 Tanpa batas
+ 84:                             @endif
+ 85:                         </td>
+ 86: 
+ 87:                         <td>
+ 88:                             @if ($v->kuota !== null)
+ 89:                                 <strong>{{ $v->terpakai }} / {{ $v->kuota }}</strong>
+ 90:                                 <div style="font-size: 11px; color: var(--text-muted);">
+ 91:                                     Sisa: {{ $v->sisaKuota() }}
+ 92:                                 </div>
+ 93:                             @else
+ 94:                                 Tanpa batas
+ 95:                                 @if ($v->terpakai > 0)
+ 96:                                     <div style="font-size: 11px; color: var(--text-muted);">
+ 97:                                         Terpakai: {{ $v->terpakai }}
+ 98:                                     </div>
+ 99:                                 @endif
+100:                             @endif
+101:                         </td>
+102: 
+103:                         <td>
+104:                             <span class="status-badge {{ $statusClass }}">{{ $status }}</span>
+105:                         </td>
+106: 
+107:                         <td>
+108:                             @if(auth()->user()->role === 'admin')
+109:                                 <div class="action-buttons">
+110:                                     <a href="{{ route('vouchers.edit', $v) }}"
+111:                                        class="btn btn-secondary btn-sm">
+112:                                         Edit
+113:                                     </a>
+114: 
+115:                                     <form action="{{ route('vouchers.destroy', $v) }}"
+116:                                           method="POST"
+117:                                           onsubmit="return confirm('Yakin ingin menghapus voucher ini?')">
+118:                                         @csrf
+119:                                         @method('DELETE')
+120: 
+121:                                         <button type="submit"
+122:                                                 class="btn btn-danger-outline btn-sm">
+123:                                             Hapus
+124:                                         </button>
+125:                                     </form>
+126:                                 </div>
+127:                             @elseif($v->isAvailable())
+128:                                 <a href="{{ route('keranjang.index', ['kode' => $v->kode]) }}"
+129:                                    class="btn btn-primary btn-sm">
+130:                                     Gunakan
+131:                                 </a>
+132:                             @else
+133:                                 <span style="color: var(--text-light);">-</span>
+134:                             @endif
+135:                         </td>
+136:                     </tr>
+137:                 @empty
+138:                     <tr>
+139:                         <td colspan="8">
+140:                             <div class="empty-state">
+141:                                 <p>Belum ada data voucher yang terdaftar.</p>
+142:                             </div>
+143:                         </td>
+144:                     </tr>
+145:                 @endforelse
+146:             </tbody>
+147:         </table>
+148:     </div>
+149: 
+150: </div>
+151: 
+152: @endsection
+
+===== FILE: resources/views/vouchers/form.blade.php =====
+  1: 
+  2: @extends('layouts.app')
+  3: 
+  4: @section('title', isset($voucher) ? 'Edit Voucher' : 'Tambah Voucher')
+  5: 
+  6: @section('page-title', isset($voucher) ? 'Edit Voucher' : 'Tambah Voucher')
+  7: 
+  8: @section('page-subtitle', 'Kelola kode promo dan diskon Tel-Merce')
+  9: 
+ 10: @section('content')
+ 11: 
+ 12: <div class="card form-card" style="max-width: 750px;">
+ 13: 
+ 14:     <div class="card-header">
+ 15:         <div>
+ 16:             <h3>{{ isset($voucher) ? 'Form Edit Voucher' : 'Form Tambah Voucher' }}</h3>
+ 17:             <p>
+ 18:                 {{ isset($voucher)
+ 19:                     ? 'Perbarui informasi voucher yang tersedia.'
+ 20:                     : 'Masukkan informasi voucher baru.' }}
+ 21:             </p>
+ 22:         </div>
+ 23:     </div>
+ 24: 
+ 25:     @if ($errors->any())
+ 26:         <div class="alert alert-danger">
+ 27:             {{ $errors->first() }}
+ 28:         </div>
+ 29:     @endif
+ 30: 
+ 31:     <form action="{{ isset($voucher) ? route('vouchers.update', $voucher) : route('vouchers.store') }}"
+ 32:           method="POST">
+ 33: 
+ 34:         @csrf
+ 35: 
+ 36:         @isset($voucher)
+ 37:             @method('PUT')
+ 38:         @endisset
+ 39: 
+ 40:         <div class="form-group">
+ 41:             <label for="kode">Kode Voucher</label>
+ 42:             <input
+ 43:                 type="text"
+ 44:                 id="kode"
+ 45:                 name="kode"
+ 46:                 class="form-control"
+ 47:                 placeholder="Contoh: PROMO10"
+ 48:                 value="{{ old('kode', $voucher->kode ?? '') }}"
+ 49:                 required
+ 50:             >
+ 51:         </div>
+ 52: 
+ 53:         <div class="form-group">
+ 54:             <label for="jenis">Jenis Diskon</label>
+ 55:             <select id="jenis" name="jenis" class="form-control" required>
+ 56:                 @foreach (['Persen (%)' => 'Persentase (%)', 'Nominal (Rp)' => 'Nominal (Rp)'] as $val => $label)
+ 57:                     <option value="{{ $val }}"
+ 58:                         {{ old('jenis', $voucher->jenis ?? '') == $val ? 'selected' : '' }}>
+ 59:                         {{ $label }}
+ 60:                     </option>
+ 61:                 @endforeach
+ 62:             </select>
+ 63:         </div>
+ 64: 
+ 65:         <div class="form-group">
+ 66:             <label for="nilai">Besar Diskon</label>
+ 67:             <input
+ 68:                 type="number"
+ 69:                 id="nilai"
+ 70:                 name="nilai"
+ 71:                 class="form-control"
+ 72:                 placeholder="Contoh: 10 atau 15000"
+ 73:                 value="{{ old('nilai', $voucher->nilai ?? '') }}"
+ 74:                 required
+ 75:                 min="0"
+ 76:             >
+ 77:             <p class="form-hint">
+ 78:                 Masukkan angka saja. Satuan (% atau Rp) menyesuaikan jenis diskon.
+ 79:             </p>
+ 80:         </div>
+ 81: 
+ 82:         <div class="form-group">
+ 83:             <label for="syarat">Syarat Minimal Belanja (Rp)</label>
+ 84:             <input
+ 85:                 type="number"
+ 86:                 id="syarat"
+ 87:                 name="syarat"
+ 88:                 class="form-control"
+ 89:                 placeholder="Contoh: 50000"
+ 90:                 value="{{ old('syarat', $voucher->syarat ?? '') }}"
+ 91:                 required
+ 92:                 min="0"
+ 93:             >
+ 94:         </div>
+ 95: 
+ 96:         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+ 97:             <div class="form-group">
+ 98:                 <label for="berlaku_mulai">Berlaku Mulai (Tanggal &amp; Waktu)</label>
+ 99:                 <input
+100:                     type="datetime-local"
+101:                     id="berlaku_mulai"
+102:                     name="berlaku_mulai"
+103:                     class="form-control"
+104:                     value="{{ old('berlaku_mulai', isset($voucher) && $voucher->berlaku_mulai ? $voucher->berlaku_mulai->format('Y-m-d\TH:i') : now()->format('Y-m-d\TH:i')) }}"
+105:                     required
+106:                 >
+107:             </div>
+108: 
+109:             <div class="form-group">
+110:                 <label for="berlaku_sampai">Berlaku Sampai (Tanggal &amp; Waktu)</label>
+111:                 <input
+112:                     type="datetime-local"
+113:                     id="berlaku_sampai"
+114:                     name="berlaku_sampai"
+115:                     class="form-control"
+116:                     value="{{ old('berlaku_sampai', isset($voucher) && $voucher->berlaku_sampai ? $voucher->berlaku_sampai->format('Y-m-d\TH:i') : now()->addDays(7)->format('Y-m-d\TH:i')) }}"
+117:                     required
+118:                 >
+119:             </div>
+120:         </div>
+121: 
+122:         <div class="form-group">
+123:             <label for="kuota">Batas Kuota Pemakaian</label>
+124:             <input
+125:                 type="number"
+126:                 id="kuota"
+127:                 name="kuota"
+128:                 class="form-control"
+129:                 placeholder="Contoh: 2 (kosongkan jika tanpa batas)"
+130:                 value="{{ old('kuota', isset($voucher) ? $voucher->kuota : 2) }}"
+131:                 min="1"
+132:             >
+133:             <p class="form-hint">
+134:                 Batas maksimal berapa kali voucher ini bisa digunakan (misal: 2 kali). Kosongkan jika tanpa batas kuota.
+135:                 @isset($voucher)
+136:                     Saat ini sudah terpakai <strong>{{ $voucher->terpakai }}</strong> kali.
+137:                 @endisset
+138:             </p>
+139:         </div>
+140: 
+141:         <div class="form-actions">
+142:             <button type="submit" class="btn btn-primary">
+143:                 {{ isset($voucher) ? 'Simpan Perubahan' : 'Simpan Voucher' }}
+144:             </button>
+145: 
+146:             <a href="{{ route('vouchers.index') }}" class="btn btn-secondary">
+147:                 Batal
+148:             </a>
+149:         </div>
+150: 
+151:     </form>
+152: 
+153: </div>
+154: 
+155: @endsection
+
+===== FILE: routes/web.php =====
+  1: <?php
+  2: 
+  3: use App\Http\Controllers\AlamatPengirimanController;
+  4: use App\Http\Controllers\AuthController;
+  5: use App\Http\Controllers\CartController;
+  6: use App\Http\Controllers\DashboardController;
+  7: use App\Http\Controllers\EkspedisiController;
+  8: use App\Http\Controllers\PelangganController;
+  9: use App\Http\Controllers\ProdukController;
+ 10: use App\Http\Controllers\VoucherController;
+ 11: use Illuminate\Support\Facades\Route;
+ 12: 
+ 13: // HALAMAN AWAL
+ 14: Route::redirect('/', '/dashboard');
+ 15: 
+ 16: // LOGIN
+ 17: Route::middleware('guest')->group(function () {
+ 18:     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+ 19:     Route::post('/login', [AuthController::class, 'login']);
+ 20: }); 
+ 21: 
+ 22: // HALAMAN SETELAH LOGIN
+ 23: Route::middleware('auth')->group(function () {
+ 24: 
+ 25:     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+ 26: 
+ 27:     // PENGATURAN KATA SANDI PENGGUNA
+ 28:     Route::get('/akun/password', [AuthController::class, 'showPasswordForm'])->name('password.edit');
+ 29:     Route::put('/akun/password', [AuthController::class, 'updatePassword'])->name('password.update');
+ 30: 
+ 31:     // DASHBOARD TEL-MERCE
+ 32:     Route::get('/dashboard', [DashboardController::class, 'index'])
+ 33:         ->name('dashboard');
+ 34: 
+ 35:     // VOUCHER
+ 36:     Route::get('/vouchers', [VoucherController::class, 'index'])
+ 37:         ->name('vouchers.index');
+ 38: 
+ 39:     Route::middleware('role:admin')->group(function () {
+ 40:         Route::resource('vouchers', VoucherController::class)
+ 41:             ->except(['index', 'show']);
+ 42:     });
+ 43: 
+ 44:     // EKSPEDISI
+ 45:     Route::get('/ekspedisi', [EkspedisiController::class, 'index'])
+ 46:         ->name('ekspedisi.index');
+ 47: 
+ 48:     Route::middleware('role:admin')->group(function () {
+ 49:         Route::resource('ekspedisi', EkspedisiController::class)
+ 50:             ->except(['index', 'show']);
+ 51:     });
+ 52: 
+ 53:     // PELANGGAN
+ 54:     Route::resource('pelanggan', PelangganController::class)
+ 55:         ->only(['index', 'edit', 'update']);
+ 56: 
+ 57:     Route::middleware('role:admin')->group(function () {
+ 58:         Route::resource('pelanggan', PelangganController::class)
+ 59:             ->only(['create', 'store', 'destroy']);
+ 60:     });
+ 61: 
+ 62:     // ALAMAT PENGIRIMAN
+ 63:     Route::resource('alamat', AlamatPengirimanController::class)
+ 64:         ->except(['show']);
+ 65: 
+ 66:     // KATALOG PRODUK & DETAIL PRODUK
+ 67:     Route::get('/produk', [ProdukController::class, 'index'])
+ 68:         ->name('produk.index');
+ 69: 
+ 70:     Route::middleware('role:admin')->group(function () {
+ 71:         Route::resource('produk', ProdukController::class)
+ 72:             ->except(['index', 'show']);
+ 73:     });
+ 74: 
+ 75:     Route::get('/produk/{produk}', [ProdukController::class, 'show'])
+ 76:         ->whereNumber('produk')
+ 77:         ->name('produk.show');
+ 78: 
+ 79:     // KERANJANG BELANJA (Khusus Pelanggan)
+ 80:     Route::middleware('role:user')->group(function () {
+ 81:         Route::get('/keranjang', [CartController::class, 'index'])->name('keranjang.index');
+ 82:         Route::post('/keranjang', [CartController::class, 'store'])->name('keranjang.store');
+ 83:         Route::patch('/keranjang/{cartItem}', [CartController::class, 'update'])
+ 84:             ->whereNumber('cartItem')
+ 85:             ->name('keranjang.update');
+ 86:         Route::delete('/keranjang/{cartItem}', [CartController::class, 'destroy'])
+ 87:             ->whereNumber('cartItem')
+ 88:             ->name('keranjang.destroy');
+ 89:         Route::post('/keranjang/voucher', [CartController::class, 'applyVoucher'])->name('keranjang.voucher.apply');
+ 90:         Route::delete('/keranjang/voucher', [CartController::class, 'removeVoucher'])->name('keranjang.voucher.remove');
+ 91:         Route::post('/keranjang/checkout', [CartController::class, 'checkout'])->name('keranjang.checkout');
+ 92:     });
+ 93: 
+ 94: });
+
+===== FILE: app/Http/Middleware/EnsureUserHasRole.php =====
+  1: <?php
+  2: 
+  3: namespace App\Http\Middleware;
+  4: 
+  5: use Closure;
+  6: use Illuminate\Http\Request;
+  7: use Symfony\Component\HttpFoundation\Response;
+  8: 
+  9: class EnsureUserHasRole
+ 10: {
+ 11:     public function handle(Request $request, Closure $next, string ...$roles): Response
+ 12:     {
+ 13:         $user = $request->user();
+ 14: 
+ 15:         if (! $user || ! in_array($user->role, $roles, true)) {
+ 16:             abort(403, 'Anda tidak berhak mengakses halaman ini.');
+ 17:         }
+ 18: 
+ 19:         return $next($request);
+ 20:     }
+ 21: }
+
